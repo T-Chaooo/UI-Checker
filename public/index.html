@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UI Checker v3.1 — AI 视觉分析</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <span style="font-size:18px">🔍</span>
+  <h1>UI Checker</h1>
+  <span class="badge">v3.1</span>
+  <div class="header-right">
+    <span class="summary-chip" id="summaryChip">0 组对比</span>
+    <div class="ai-key-status" id="aiKeyStatus" title="点击配置 API Key">
+      <span class="key-dot" id="keyDot"></span>
+      <span id="keyLabel">未配置 AI</span>
+    </div>
+    <button class="btn-export-all" id="btnExportAll" disabled>📊 导出报告</button>
+  </div>
+</header>
+
+<div class="app-layout">
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+
+    <!-- Upload panel -->
+    <div class="upload-panel">
+      <div class="upload-panel-title">批量上传</div>
+      <div class="upload-row">
+        <button class="btn-upload" id="btnBatchApp">
+          <span class="bu-icon">📱</span>
+          <span class="bu-label">APP 截图</span>
+          <span class="bu-hint">可多选</span>
+        </button>
+        <button class="btn-upload" id="btnBatchDesign">
+          <span class="bu-icon">🎨</span>
+          <span class="bu-label">设计图</span>
+          <span class="bu-hint">可多选</span>
+        </button>
+      </div>
+      <button class="btn-clear-all" id="btnClearAll">🗑 清除全部</button>
+    </div>
+
+    <!-- Settings panel (collapsible) -->
+    <div class="settings-panel" id="settingsPanel">
+      <div class="settings-header" id="settingsToggle">
+        <span>⚙ AI 设置</span>
+        <span class="settings-arrow" id="settingsArrow">▸</span>
+      </div>
+      <div class="settings-body" id="settingsBody" style="display:none">
+
+        <!-- Provider selector -->
+        <div class="settings-row">
+          <div class="settings-label-row">
+            <label>AI 服务商</label>
+            <span class="provider-key-dot" id="providerKeyDot" title="当前服务商配置状态"></span>
+          </div>
+          <select id="providerSelect"></select>
+        </div>
+
+        <!-- Custom provider extra fields -->
+        <div id="customProviderFields" style="display:none">
+          <div class="settings-row">
+            <label>服务商名称</label>
+            <input type="text" id="customNameInput" placeholder="我的服务商">
+          </div>
+          <div class="settings-row">
+            <label>API 端点 URL</label>
+            <input type="text" id="customBaseUrlInput" placeholder="https://api.example.com/v1">
+          </div>
+          <div class="settings-row">
+            <label>接口格式</label>
+            <select id="customFormatSelect">
+              <option value="openai">OpenAI 兼容格式</option>
+              <option value="anthropic">Anthropic 格式</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- API Key -->
+        <div class="settings-row">
+          <label>API Key</label>
+          <div class="key-input-row">
+            <input type="password" id="apiKeyInput" placeholder="sk-..." autocomplete="off">
+            <button class="btn-key-save" id="btnKeySave">保存</button>
+          </div>
+          <div class="key-hint">Key 仅保存至本地 config.local.json，不上传服务器</div>
+          <button class="btn-key-clear" id="btnKeyClear">🗑 清除此服务商 Key</button>
+        </div>
+
+        <!-- Model -->
+        <div class="settings-row">
+          <label>模型</label>
+          <select id="modelSelect"></select>
+          <input type="text" id="customModelInput" placeholder="输入模型名称" style="display:none; margin-top:5px">
+        </div>
+
+
+      </div>
+    </div>
+
+    <!-- Pairs list -->
+    <div class="pairs-header">
+      <span class="pairs-header-label">对比组</span>
+      <span class="pairs-count" id="pairsCount">0</span>
+    </div>
+    <div class="pairs-list" id="pairsList">
+      <div class="pairs-empty" id="pairsEmpty">批量上传截图和设计图<br>自动按顺序配对</div>
+    </div>
+  </aside>
+
+  <!-- ── Content Area ── -->
+  <div class="content-area">
+
+    <!-- Canvas section (2/3) -->
+    <main class="canvas-section" id="canvasSection">
+
+      <!-- Empty state -->
+      <div class="detail-empty" id="detailEmpty">
+        <div class="de-icon">🖼️</div>
+        <h2>尚无对比组</h2>
+        <p>点击左侧「批量上传」按钮，分别上传截图和设计图，按顺序自动配对并进行像素级对比。</p>
+      </div>
+
+      <!-- Inline upload -->
+      <div id="inlineUpload" style="display:none" class="canvas-pad">
+        <div class="inline-upload">
+          <div class="inline-dz" id="idropApp">
+            <div class="idz-icon">📱</div><div class="idz-label">APP 截图</div>
+            <div class="idz-hint">拖拽 / 点击 / ⌘V</div>
+            <input type="file" id="ifileApp" accept="image/*" style="display:none">
+          </div>
+          <div class="vs-col">VS</div>
+          <div class="inline-dz" id="idropDesign">
+            <div class="idz-icon">🎨</div><div class="idz-label">设计图</div>
+            <div class="idz-hint">拖拽 / 点击 / ⌘V</div>
+            <input type="file" id="ifileDesign" accept="image/*" style="display:none">
+          </div>
+        </div>
+      </div>
+
+      <div id="sizeWarning" class="size-warning canvas-pad" style="display:none"></div>
+
+      <!-- Controls bar — sticky top -->
+      <div class="controls-bar" id="controlsBar" style="display:none">
+        <div class="view-modes" id="viewModes">
+          <button class="view-btn active" data-mode="diff">差异高亮</button>
+          <button class="view-btn" data-mode="overlay">叠加对比</button>
+          <button class="view-btn" data-mode="split">左右分割</button>
+          <button class="view-btn" data-mode="flicker">闪烁</button>
+        </div>
+        <div class="sep"></div>
+        <div class="ctrl-grp" id="threshGrp">
+          <label>阈值</label>
+          <input type="range" id="threshSlider" min="0" max="80" value="10">
+          <span class="val" id="threshVal">10</span>
+        </div>
+        <div class="ctrl-grp" id="opacGrp" style="display:none">
+          <label>透明度</label>
+          <input type="range" id="opacSlider" min="0" max="100" value="50">
+          <span class="val" id="opacVal">50%</span>
+        </div>
+        <div class="ctrl-grp" id="flickGrp" style="display:none">
+          <label>频率</label>
+          <input type="range" id="flickSlider" min="200" max="2000" step="100" value="600">
+          <span class="val" id="flickVal">0.6s</span>
+        </div>
+        <div class="sep"></div>
+        <div class="ctrl-grp">
+          <button class="zoom-btn" id="zoomOut">－</button>
+          <span class="zoom-display" id="zoomDisplay">100%</span>
+          <button class="zoom-btn" id="zoomIn">＋</button>
+          <button class="zoom-fit-btn" id="zoomFit">适配</button>
+        </div>
+        <div class="sep"></div>
+        <!-- Offset controls — always visible when diff is shown -->
+        <div class="ctrl-grp offset-ctrl-grp">
+          <label>微调</label>
+          <button class="offset-step-btn" id="offsetUp"   title="上移 APP 截图（↑，Shift+↑ 跳 10px）">↑</button>
+          <span class="offset-val" id="offsetVal">0px</span>
+          <button class="offset-step-btn" id="offsetDown" title="下移 APP 截图（↓，Shift+↓ 跳 10px）">↓</button>
+          <button class="btn-reset-offset" id="btnResetOffset" title="重置偏移">↺</button>
+        </div>
+        <button class="btn-confirm-offset" id="btnConfirmOffset">✓ 确认重新比对</button>
+        <div class="sep"></div>
+        <button class="marker-toggle" id="markerToggle">📍 标记</button>
+        <button class="btn-clear-guides" id="btnClearGuides">⊟ 清参考线</button>
+        <div class="ai-group">
+          <div class="ctrl-grp">
+            <label>区域数</label>
+            <input type="range" id="maxRegionsSlider" min="1" max="100" value="5" style="width:240px">
+            <span class="val" id="maxRegionsVal">5</span>
+          </div>
+          <button class="btn-ai-analyze" id="btnAiAnalyze" disabled>🤖 AI 分析</button>
+        </div>
+      </div>
+
+      <!-- Canvas area — fills remaining height -->
+      <div class="canvas-wrapper" id="canvasWrapper" style="display:none">
+        <!-- Rulers sticky at edges of the scroll container -->
+        <div class="ruler-corner"></div>
+        <div class="ruler-strip-h" id="rulerTop"></div>
+        <div class="ruler-strip-v" id="rulerLeft"></div>
+        <!-- Canvas centering area (fills remaining grid cell) -->
+        <div class="canvas-scroll-area" id="canvasScrollArea">
+          <div id="canvasInner">
+            <canvas id="mainCanvas"></canvas>
+            <div id="clusterOverlay"></div>
+            <div id="markerOverlay"></div>
+            <div id="guideOverlay"></div>
+            <div id="splitLine" style="display:none; left:50%"><div id="splitHandle">⟺</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Inspector (fixed position) -->
+      <div id="inspector"></div>
+
+      <!-- Stats panel — sticky bottom -->
+      <div class="stats-panel" id="statsPanel"></div>
+
+    </main>
+
+    <!-- ── AI Results Sidebar (1/3) ── -->
+    <aside class="ai-results-sidebar" id="aiResultsSidebar">
+
+      <!-- AI analysis section -->
+      <div class="ai-sidebar-hdr">
+        <span class="ai-sidebar-title">🤖 AI 分析结果</span>
+        <span class="ai-issue-count" id="aiIssueCount"></span>
+        <button class="btn-reanalyze" id="btnReanalyze" style="display:none">重新分析</button>
+      </div>
+      <div class="ai-sidebar-body" id="aiIssueList">
+        <div class="ai-empty">上传图片后点击控制栏<br>「🤖 AI 分析」开始检查</div>
+      </div>
+
+      <!-- Markers section (bottom) -->
+      <div class="markers-sidebar-section" id="markersPanel" style="display:none">
+        <div class="markers-panel-hdr">
+          <span>📍 标记列表</span>
+          <button class="btn-clear-markers" id="btnClearMarkers">清除全部</button>
+        </div>
+        <div id="markersList"></div>
+      </div>
+
+    </aside>
+
+  </div><!-- /.content-area -->
+
+</div><!-- /.app-layout -->
+
+<!-- Marker popover -->
+<div id="markerPopover">
+  <div class="popover-title">📍 标记说明</div>
+  <textarea id="markerTextInput" placeholder="描述此处差异…&#10;如：字体颜色偏深、间距不足 8px…" rows="3"></textarea>
+  <div class="popover-actions">
+    <button class="popover-btn danger"  id="popoverDelete" style="display:none">删除</button>
+    <button class="popover-btn cancel"  id="popoverCancel">取消</button>
+    <button class="popover-btn primary" id="popoverSave">保存</button>
+  </div>
+</div>
+
+<!-- Hidden batch inputs -->
+<input type="file" id="batchApp"    accept="image/*" multiple style="display:none">
+<input type="file" id="batchDesign" accept="image/*" multiple style="display:none">
+
+<!-- Loading overlay -->
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <div id="loadingText">正在计算像素差异…</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="js/state.js"></script>
+<script src="js/diff.js"></script>
+<script src="js/render.js"></script>
+<script src="js/upload.js"></script>
+<script src="js/sidebar.js"></script>
+<script src="js/detail.js"></script>
+<script src="js/markers.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/export.js"></script>
+<script src="js/guides.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
